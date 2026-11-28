@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MITHAQ Electoral | Create Ballot</title><link rel="stylesheet" href="../elections.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../index.html"><img src="../../mithaqlogo.png" alt="MITHAQ"><span>MITHAQ ELECTORAL</span></a>
+  <div class="topright"><span class="identity" id="adminIdentity"></span><button id="signOut" class="secondary" type="button" hidden>Sign out</button></div>
+</header>
+<main id="loginPanel" hidden><div class="card"><h1>Administrator sign-in required</h1><p class="sub">Return to the Electoral Administration dashboard and sign in.</p><a class="button" href="index.html">Go to administration login</a></div></main>
+<main id="appPanel" hidden>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div class="eyebrow">OIM Electoral Administration</div><h1>Create a ballot</h1>
+  <p class="sub">Create a vote for an OIM General Assembly matter or an election for an OIM official.</p>
+  <form id="createForm" class="card" style="margin-top:22px">
+    <div class="form-grid">
+      <div class="field full"><label for="title">Ballot title</label><input id="title" maxlength="140" required placeholder="e.g. General Assembly Resolution 001"></div>
+      <div class="field"><label for="type">Ballot category</label><select id="type"><option>General Assembly Vote</option><option>Election of OIM Official</option><option>Other OIM Vote</option></select></div>
+      <div class="field"><label>Voting duration</label><input value="24 hours (fixed)" disabled><div class="help">Every ballot closes exactly 24 hours after publication.</div></div>
+      <div class="field full"><label for="description">Description / context</label><textarea id="description" maxlength="3000" placeholder="Explain the proposal or election to delegates."></textarea></div>
+      <div class="field full"><label>Voting options</label><div id="options"></div><button id="addOption" class="secondary" type="button">Add option</button><div class="help">Add at least two options. For a yes/no resolution, use Yes, No and optionally Abstain.</div></div>
+    </div>
+    <div class="notice info" style="display:block">Publishing starts the 24-hour voting period immediately. Once published, the ballot question and options should be treated as final.</div>
+    <div class="actions"><button id="publishButton" type="submit">Publish ballot</button><a class="button secondary" href="index.html">Cancel</a></div>
+  </form>
+  <div class="footer">MITHAQ Electoral · OIM Administration</div>
+</main>
+<script type="module">
+import { $, auth, db, collection, addDoc, serverTimestamp, Timestamp, requireAdmin, logoutAdmin, showNotice } from './admin.js';
+const optionsHost = document.getElementById('options');
+function addOption(value='') {
+  const row = document.createElement('div'); row.className = 'option-row';
+  const input = document.createElement('input'); input.type='text'; input.maxLength=100; input.required=true; input.placeholder='Voting option'; input.value=value;
+  const remove = document.createElement('button'); remove.type='button'; remove.className='danger'; remove.textContent='Remove';
+  remove.addEventListener('click', () => { if (optionsHost.children.length > 2) row.remove(); else showNotice('error','A ballot must have at least two options.'); });
+  row.append(input,remove); optionsHost.append(row);
+}
+addOption('Yes'); addOption('No');
+document.getElementById('addOption').addEventListener('click', () => addOption());
+document.getElementById('signOut').addEventListener('click', logoutAdmin);
+document.getElementById('createForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = document.getElementById('publishButton');
+  const title = document.getElementById('title').value.trim();
+  const description = document.getElementById('description').value.trim();
+  const type = document.getElementById('type').value;
+  const options = [...optionsHost.querySelectorAll('input')].map(i=>i.value.trim()).filter(Boolean);
+  if (options.length < 2 || new Set(options.map(x=>x.toLowerCase())).size !== options.length) {
+    showNotice('error','Add at least two different voting options.'); return;
+  }
+  button.disabled = true; button.textContent = 'Publishing…';
+  try {
+    const publishedAt = new Date();
+    const closesAt = new Date(publishedAt.getTime() + 24*60*60*1000);
+    await addDoc(collection(db,'Elections'), {
+      title, description, type, options,
+      status: 'Open',
+      published: true,
+      createdAt: serverTimestamp(),
+      publishedAt: Timestamp.fromDate(publishedAt),
+      closesAt: Timestamp.fromDate(closesAt),
+      totalVotes: 0
+    });
+    showNotice('success','Ballot published. Voting is now open and will close automatically after 24 hours.');
+    document.getElementById('createForm').reset();
+    optionsHost.replaceChildren(); addOption('Yes'); addOption('No');
+    window.scrollTo({top:0,behavior:'smooth'});
+  } catch (error) {
+    console.error(error);
+    showNotice('error','Could not publish the ballot: '+error.message);
+  } finally { button.disabled=false; button.textContent='Publish ballot'; }
+});
+requireAdmin(async (user, profile) => {
+  document.getElementById('signOut').hidden=false;
+  document.getElementById('appPanel').hidden=false;
+});
+if (!auth.currentUser) {
+  // The dashboard is the single sign-in entry point for Electoral Administration.
+  setTimeout(() => { if (!auth.currentUser) location.href = 'index.html'; }, 700);
+}
+</script>
+</body></html>

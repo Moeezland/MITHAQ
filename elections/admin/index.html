@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MITHAQ Electoral | Administration</title><link rel="stylesheet" href="../elections.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../index.html"><img src="../../mithaqlogo.png" alt="MITHAQ"><span>MITHAQ ELECTORAL</span></a>
+  <div class="topright"><span class="identity" id="adminIdentity"></span><button id="signOut" class="secondary" type="button" hidden>Sign out</button></div>
+</header>
+<section id="loginPanel" class="login-wrap">
+  <div class="card login-card">
+    <div class="eyebrow">OIM Administration</div><h1>Electoral Administration</h1>
+    <p class="sub">Sign in with an account explicitly approved for Electoral Administration.</p>
+    <form id="adminLoginForm">
+      <div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+      <button id="loginButton" type="submit" style="width:100%">Sign in</button>
+    </form>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+    <p class="help">Access is checked against the ElectoralAdmins collection. A normal MITHAQ delegate account is not sufficient.</p>
+  </div>
+</section>
+<main id="appPanel" hidden>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div class="eyebrow">OIM Electoral Administration</div><h1>Dashboard</h1>
+  <p class="sub">Create and manage General Assembly votes and elections for OIM officials.</p>
+  <div class="grid">
+    <div class="card stat"><div class="eyebrow">Total ballots</div><strong id="totalCount">—</strong><span>Created in MITHAQ Electoral</span></div>
+    <div class="card stat"><div class="eyebrow">Open ballots</div><strong id="openCount">—</strong><span>Currently accepting votes</span></div>
+    <div class="card stat"><div class="eyebrow">Closed ballots</div><strong id="closedCount">—</strong><span>Deadline has passed</span></div>
+  </div>
+  <section class="card">
+    <div class="section-head"><h2>Ballots</h2><a class="button" href="create.html">Create a ballot</a></div>
+    <div id="ballotList" class="table-wrap"><div class="empty">Loading ballots…</div></div>
+  </section>
+  <div class="footer">MITHAQ Electoral · OIM Administration</div>
+</main>
+<script type="module">
+import { $, db, collection, getDocs, query, orderBy, requireAdmin, bindLoginForm, logoutAdmin, formatDate, showNotice } from './admin.js';
+bindLoginForm();
+document.getElementById('signOut').addEventListener('click', logoutAdmin);
+function isOpen(ballot) {
+  const end = ballot.closesAt?.toDate ? ballot.closesAt.toDate().getTime() : Number(ballot.closesAt || 0);
+  return ballot.status === 'Open' && end > Date.now();
+}
+async function loadBallots() {
+  const snap = await getDocs(query(collection(db, 'Elections'), orderBy('createdAt', 'desc')));
+  const rows = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  const open = rows.filter(isOpen).length;
+  document.getElementById('totalCount').textContent = rows.length;
+  document.getElementById('openCount').textContent = open;
+  document.getElementById('closedCount').textContent = rows.length - open;
+  const host = document.getElementById('ballotList');
+  if (!rows.length) { host.innerHTML = '<div class="empty">No ballots have been created yet. Create your first ballot to get started.</div>'; return; }
+  const table = document.createElement('table'); table.className = 'table';
+  table.innerHTML = '<thead><tr><th>Ballot</th><th>Type</th><th>Status</th><th>Closes</th></tr></thead>';
+  const body = document.createElement('tbody');
+  rows.forEach(b => {
+    const tr = document.createElement('tr');
+    const title = document.createElement('td'); title.textContent = b.title || 'Untitled ballot';
+    const type = document.createElement('td'); type.textContent = b.type || 'Vote';
+    const status = document.createElement('td'); const pill = document.createElement('span'); pill.className = `pill ${isOpen(b)?'open':'closed'}`; pill.textContent = isOpen(b)?'Open':'Closed'; status.append(pill);
+    const closes = document.createElement('td'); closes.textContent = formatDate(b.closesAt);
+    tr.append(title,type,status,closes); body.append(tr);
+  });
+  table.append(body); host.replaceChildren(table);
+}
+requireAdmin(async () => {
+  document.getElementById('signOut').hidden = false;
+  try { await loadBallots(); } catch (e) { showNotice('error', 'Could not load ballots: ' + e.message); }
+});
+</script>
+</body></html>
