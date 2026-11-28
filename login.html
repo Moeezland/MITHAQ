@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MITHAQ Portal | Sign In</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#18324b;background:#f4f8fc}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}
+.panel{width:min(100%,440px);background:#fff;border:1px solid #dce6ef;border-radius:10px;padding:30px;box-shadow:0 8px 28px #18324b0b}
+.brand{font-weight:700;letter-spacing:.12em;color:#245d87;font-size:13px;margin-bottom:24px}
+h1{font-size:25px;margin:0 0 8px}
+.sub{color:#657b8e;font-size:14px;line-height:1.55;margin:0 0 24px}
+.field{margin:16px 0}
+label{display:block;font-size:14px;font-weight:700;margin-bottom:7px}
+input{width:100%;padding:12px;border:1px solid #cbd8e4;border-radius:6px;font-size:15px;color:#18324b}
+input:focus{outline:2px solid #b6d3ec;border-color:#4d85b2}
+button{width:100%;padding:13px;border:0;border-radius:6px;background:#205d8b;color:white;font-size:15px;font-weight:700;cursor:pointer;margin-top:8px}
+button:disabled{opacity:.6;cursor:wait}
+.secondary{background:#eaf2f9;color:#205d8b}
+.notice{display:none;padding:12px;border-radius:6px;font-size:14px;line-height:1.5;margin:16px 0;white-space:pre-wrap}
+.error{display:block;background:#fff0ef;color:#922d26}
+.success{display:block;background:#edf8f0;color:#24613a}
+.info{display:block;background:#edf4fb;color:#285879}
+.links{display:flex;justify-content:space-between;gap:12px;margin-top:18px;font-size:13px}
+.links a,.foot a{color:#205d8b;text-decoration:none;font-weight:700}
+.foot{font-size:13px;text-align:center;margin-top:22px;color:#657b8e}
+.hint{font-size:12px;color:#718397;line-height:1.5;margin-top:18px}
+</style>
+</head>
+<body>
+<main class="panel">
+  <div class="brand">MITHAQ ID</div>
+  <h1>Sign in to MITHAQ Portal</h1>
+  <p class="sub">Access is restricted to active, authorised delegates of OIM full member states and OIM Administration.</p>
+
+  <form id="loginForm">
+    <div class="field">
+      <label for="email">Email address</label>
+      <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required placeholder="Enter your email address">
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Enter your password">
+    </div>
+    <button id="loginButton" type="submit">Sign In</button>
+  </form>
+
+  <button id="resetButton" class="secondary" type="button">Send password reset email</button>
+  <div id="message" class="notice" role="status" aria-live="polite"></div>
+  <div id="sessionActions" hidden>
+    <button id="signOutButton" class="secondary" type="button">Sign out</button>
+  </div>
+
+  <p class="hint">Only active delegate accounts linked to an eligible OIM member state may enter the portal. If your access has been deactivated, contact OIM Administration.</p>
+  <div class="foot">Need a MITHAQ ID? <a href="register.html">Register with a reference code</a></div>
+</main>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {
+  getAuth, signInWithEmailAndPassword, onAuthStateChanged,
+  signOut, sendPasswordResetEmail
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getFirestore, doc, getDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyCfSYT2lSL_omL-BqhqwAWJn5nrWL81_UE',
+  authDomain: 'org-of-islamic-micronations.firebaseapp.com',
+  projectId: 'org-of-islamic-micronations',
+  storageBucket: 'org-of-islamic-micronations.firebasestorage.app',
+  messagingSenderId: '829777100801',
+  appId: '1:829777100801:web:1ef368e3c5f522811f4000'
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const form = document.getElementById('loginForm');
+const loginButton = document.getElementById('loginButton');
+const resetButton = document.getElementById('resetButton');
+const signOutButton = document.getElementById('signOutButton');
+const sessionActions = document.getElementById('sessionActions');
+const message = document.getElementById('message');
+const emailInput = document.getElementById('email');
+const passwordInput = document.getElementById('password');
+
+function showMessage(type, text) {
+  message.className = `notice ${type}`;
+  message.textContent = text;
+}
+function setBusy(busy, label = 'Sign In') {
+  loginButton.disabled = busy;
+  resetButton.disabled = busy;
+  loginButton.textContent = busy ? 'Please wait…' : label;
+}
+function friendlyError(error) {
+  if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') return 'Incorrect email address or password.';
+  if (error.code === 'auth/invalid-email') return 'Enter a valid email address.';
+  if (error.code === 'auth/too-many-requests') return 'Too many attempts. Please wait a while and try again.';
+  if (error.code === 'auth/network-request-failed') return 'Network error. Check your connection and try again.';
+  if (error.code === 'permission-denied') return 'Your account could not be verified because database access was denied. Contact OIM Administration.';
+  return error.message || 'Sign-in could not be completed. Please try again.';
+}
+
+async function verifyDelegate(user) {
+  const delegateRef = doc(db, 'Delegates', user.uid);
+  const delegateSnap = await getDoc(delegateRef);
+
+  if (!delegateSnap.exists()) {
+    throw new Error('No MITHAQ delegate profile is linked to this account. Contact OIM Administration.');
+  }
+
+  const delegate = delegateSnap.data();
+  if (delegate.status !== 'Active') {
+    throw new Error('Your MITHAQ ID is inactive. Contact OIM Administration.');
+  }
+
+  if (!delegate.memberStateId) {
+    throw new Error('Your account has no member-state affiliation. Contact OIM Administration.');
+  }
+
+  const stateRef = doc(db, 'MemberStates', delegate.memberStateId);
+  const stateSnap = await getDoc(stateRef);
+
+  if (!stateSnap.exists()) {
+    throw new Error('Your member-state record could not be found. Contact OIM Administration.');
+  }
+
+  const state = stateSnap.data();
+  if (state.membershipStatus !== 'Member' || state.portalAccess !== true) {
+    throw new Error('Your member state is not currently eligible for MITHAQ Portal access.');
+  }
+
+  return { delegate, state };
+}
+
+async function finishSignIn(user) {
+  setBusy(true, 'Sign In');
+  try {
+    const { delegate, state } = await verifyDelegate(user);
+    form.hidden = true;
+    resetButton.hidden = true;
+    sessionActions.hidden = false;
+window.location.href = 'dashboard.html';
+  } catch (error) {
+    console.error(error);
+    await signOut(auth);
+    form.hidden = false;
+    resetButton.hidden = false;
+    sessionActions.hidden = true;
+    showMessage('error', friendlyError(error));
+  } finally {
+    setBusy(false);
+  }
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = emailInput.value.trim().toLowerCase();
+  const password = passwordInput.value;
+  if (!email || !password) {
+    showMessage('error', 'Enter your email address and password.');
+    return;
+  }
+
+  setBusy(true);
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    // onAuthStateChanged verifies the new session and delegate permissions.
+  } catch (error) {
+    console.error(error);
+    showMessage('error', friendlyError(error));
+    setBusy(false);
+  }
+});
+
+resetButton.addEventListener('click', async () => {
+  const email = emailInput.value.trim().toLowerCase();
+  if (!email) {
+    showMessage('error', 'Enter your email address first, then click the password reset button.');
+    emailInput.focus();
+    return;
+  }
+  resetButton.disabled = true;
+  try {
+    await sendPasswordResetEmail(auth, email);
+    showMessage('success', 'If an account exists for this email address, Firebase will send a password reset email.');
+  } catch (error) {
+    console.error(error);
+    showMessage('error', friendlyError(error));
+  } finally {
+    resetButton.disabled = false;
+  }
+});
+
+signOutButton.addEventListener('click', async () => {
+  await signOut(auth);
+  form.hidden = false;
+  resetButton.hidden = false;
+  sessionActions.hidden = true;
+  passwordInput.value = '';
+  showMessage('info', 'You have signed out. You can now sign in with another MITHAQ ID.');
+});
+
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    await finishSignIn(user);
+  }
+});
+</script>
+</body>
+</html>

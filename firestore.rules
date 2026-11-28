@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOimAdmin() {
+      return signedIn() && request.auth.uid == '1S6usYJ5zchOzuwKgWKKN9zdWDh2';
+    }
+    function statePath(stateId) {
+      return /databases/$(database)/documents/MemberStates/$(stateId);
+    }
+    function codePath(codeId) {
+      return /databases/$(database)/documents/ReferenceCodes/$(codeId);
+    }
+    function validMemberState(stateId) {
+      return exists(statePath(stateId))
+        && get(statePath(stateId)).data.membershipStatus == 'Member'
+        && get(statePath(stateId)).data.portalAccess == true;
+    }
+
+    match /MemberStates/{stateId} {
+      allow get: if isOimAdmin() || signedIn();
+      allow list: if isOimAdmin();
+      allow create, delete: if isOimAdmin();
+      // Registration transaction: increment exactly one slot and record which code was consumed.
+      allow update: if isOimAdmin() || (
+        signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeDelegates', 'lastRegistrationCode'])
+        && request.resource.data.activeDelegates == resource.data.activeDelegates + 1
+        && request.resource.data.activeDelegates <= resource.data.maxDelegates
+        && resource.data.membershipStatus == 'Member'
+        && resource.data.portalAccess == true
+        && request.resource.data.lastRegistrationCode is string
+        && getAfter(codePath(request.resource.data.lastRegistrationCode)).data.status == 'Redeemed'
+        && getAfter(codePath(request.resource.data.lastRegistrationCode)).data.redeemedBy == request.auth.uid
+        && getAfter(codePath(request.resource.data.lastRegistrationCode)).data.memberStateId == stateId
+      );
+    }
+
+    match /ReferenceCodes/{codeId} {
+      // Registrants can check a known code; they cannot list the collection.
+      allow get: if isOimAdmin() || resource.data.status == 'Available';
+      allow list: if isOimAdmin();
+      allow create, delete: if isOimAdmin();
+      allow update: if isOimAdmin() || (
+        signedIn()
+        && resource.data.status == 'Available'
+        && request.resource.data.status == 'Redeemed'
+        && request.resource.data.redeemedBy == request.auth.uid
+        && request.resource.data.memberStateId == resource.data.memberStateId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'redeemedBy', 'redeemedAt'])
+        && validMemberState(resource.data.memberStateId)
+      );
+    }
+
+    match /Delegates/{uid} {
+      allow get: if isOimAdmin() || (signedIn() && request.auth.uid == uid);
+      allow list: if isOimAdmin();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','fullName','email','memberStateId','status','votingAuthorised','registrationCode','registeredAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'Active'
+        && request.resource.data.votingAuthorised == false
+        && request.resource.data.memberStateId is string
+        && request.resource.data.registrationCode is string
+        && validMemberState(request.resource.data.memberStateId)
+        && getAfter(codePath(request.resource.data.registrationCode)).data.status == 'Redeemed'
+        && getAfter(codePath(request.resource.data.registrationCode)).data.redeemedBy == uid
+        && getAfter(codePath(request.resource.data.registrationCode)).data.memberStateId == request.resource.data.memberStateId
+        && getAfter(statePath(request.resource.data.memberStateId)).data.activeDelegates
+           == get(statePath(request.resource.data.memberStateId)).data.activeDelegates + 1;
+      allow update, delete: if isOimAdmin();
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}

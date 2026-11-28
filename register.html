@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MITHAQ ID | Delegate Registration</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#18324b;background:#f4f8fc}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}.panel{width:min(100%,480px);background:#fff;border:1px solid #dce6ef;border-radius:10px;padding:30px;box-shadow:0 8px 28px #18324b0b}.brand{font-weight:700;letter-spacing:.12em;color:#245d87;font-size:13px;margin-bottom:24px}h1{font-size:25px;margin:0 0 8px}.sub{color:#657b8e;font-size:14px;line-height:1.55;margin:0 0 24px}.field{margin:16px 0}label{display:block;font-size:14px;font-weight:700;margin-bottom:7px}input{width:100%;padding:12px;border:1px solid #cbd8e4;border-radius:6px;font-size:15px;color:#18324b}input:focus{outline:2px solid #b6d3ec;border-color:#4d85b2}button{width:100%;padding:13px;border:0;border-radius:6px;background:#205d8b;color:white;font-size:15px;font-weight:700;cursor:pointer;margin-top:8px}button:disabled{opacity:.6;cursor:wait}.notice{display:none;padding:12px;border-radius:6px;font-size:14px;line-height:1.5;margin:16px 0;white-space:pre-wrap}.error{display:block;background:#fff0ef;color:#922d26}.success{display:block;background:#edf8f0;color:#24613a}.hint{font-size:12px;color:#718397;line-height:1.5;margin-top:18px}.foot{font-size:13px;text-align:center;margin-top:22px;color:#657b8e}.foot a{color:#205d8b;text-decoration:none;font-weight:700}
+</style>
+</head>
+<body><main class="panel">
+<div class="brand">MITHAQ ID</div>
+<h1>Create your MITHAQ ID</h1>
+<p class="sub">Registration is restricted to authorised delegates of OIM full member states. You must have a valid, unused reference code issued by OIM Administration.</p>
+<form id="registerForm">
+<div class="field"><label for="fullName">Full name</label><input id="fullName" name="fullName" autocomplete="name" maxlength="100" required placeholder="Enter your full name"></div>
+<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="Enter your email address"></div>
+<div class="field"><label for="password">Create password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></div>
+<div class="field"><label for="referenceCode">Reference code</label><input id="referenceCode" name="referenceCode" autocomplete="off" autocapitalize="characters" maxlength="40" required placeholder="Enter your OIM reference code"></div>
+<button id="registerButton" type="submit">Create MITHAQ ID</button>
+</form>
+<div id="message" class="notice" role="status" aria-live="polite"></div>
+<p class="hint">Each reference code can be used once. Codes do not expire unless redeemed or revoked by OIM Administration. Do not share your code with anyone.</p>
+<div class="foot">Already registered? <a href="login.html">Sign in</a></div>
+</main>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import { getAuth, createUserWithEmailAndPassword, deleteUser } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getFirestore, doc, getDoc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyCfSYT2lSL_omL-BqhqwAWJn5nrWL81_UE',
+  authDomain: 'org-of-islamic-micronations.firebaseapp.com',
+  projectId: 'org-of-islamic-micronations',
+  storageBucket: 'org-of-islamic-micronations.firebasestorage.app',
+  messagingSenderId: '829777100801',
+  appId: '1:829777100801:web:1ef368e3c5f522811f4000'
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const form = document.getElementById('registerForm');
+const button = document.getElementById('registerButton');
+const message = document.getElementById('message');
+
+function showMessage(type, text) { message.className = `notice ${type}`; message.textContent = text; }
+function friendlyError(error) {
+  if (error.code === 'auth/email-already-in-use') return 'This email address already has a MITHAQ ID.';
+  if (error.code === 'auth/weak-password') return 'Choose a stronger password (at least 8 characters).';
+  if (error.code === 'auth/invalid-email') return 'Enter a valid email address.';
+  if (error.code === 'permission-denied') return 'Registration was blocked by database security rules. Contact OIM Administration.';
+  if (error.code === 'auth/network-request-failed') return 'Network error. Check your connection and try again.';
+  return error.message || 'Registration could not be completed. Please try again.';
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const fullName = document.getElementById('fullName').value.trim().replace(/\s+/g, ' ');
+  const email = document.getElementById('email').value.trim().toLowerCase();
+  const password = document.getElementById('password').value;
+  const code = document.getElementById('referenceCode').value.trim().toUpperCase();
+  if (!fullName || !email || !password || !code) return showMessage('error', 'Complete all four fields.');
+  if (fullName.length < 2) return showMessage('error', 'Enter your full name.');
+  if (password.length < 8) return showMessage('error', 'Your password must contain at least 8 characters.');
+  if (auth.currentUser) return showMessage('error', 'A user is already signed in in this browser. Sign out before registering another account.');
+
+  button.disabled = true;
+  button.textContent = 'Checking reference code…';
+  let createdUser = null;
+  let committed = false;
+  try {
+    // Preflight only. The transaction below rechecks everything to prevent race conditions.
+    const codeRef = doc(db, 'ReferenceCodes', code);
+    const codeSnap = await getDoc(codeRef);
+    if (!codeSnap.exists()) throw new Error('Reference code not recognised. Check the code supplied by OIM Administration.');
+    const initialCode = codeSnap.data();
+    if (initialCode.status !== 'Available') throw new Error('This reference code has already been used or revoked.');
+
+    button.textContent = 'Creating your account…';
+    const credential = await createUserWithEmailAndPassword(auth, email, password);
+    createdUser = credential.user;
+    const uid = createdUser.uid;
+    const stateId = initialCode.memberStateId;
+    if (!stateId || typeof stateId !== 'string') throw new Error('This reference code is not configured correctly. Contact OIM Administration.');
+
+    button.textContent = 'Linking your MITHAQ ID…';
+    await runTransaction(db, async (tx) => {
+      const freshCode = await tx.get(codeRef);
+      if (!freshCode.exists() || freshCode.data().status !== 'Available') throw new Error('This reference code is no longer available. It may have been redeemed or revoked.');
+      if (freshCode.data().memberStateId !== stateId) throw new Error('Reference code validation failed.');
+      const stateRef = doc(db, 'MemberStates', stateId);
+      const stateSnap = await tx.get(stateRef);
+      if (!stateSnap.exists()) throw new Error('The member state linked to this code could not be found.');
+      const state = stateSnap.data();
+      if (state.membershipStatus !== 'Member' || state.portalAccess !== true) throw new Error('This member state is not currently eligible for MITHAQ registration.');
+      const active = Number(state.activeDelegates || 0);
+      const maximum = Number(state.maxDelegates || 3);
+      if (active >= maximum) throw new Error('This member state has reached its three active delegate limit. Contact OIM Administration.');
+      const delegateRef = doc(db, 'Delegates', uid);
+      tx.update(codeRef, { status: 'Redeemed', redeemedBy: uid, redeemedAt: serverTimestamp() });
+      tx.update(stateRef, { activeDelegates: active + 1, lastRegistrationCode: code });
+      tx.set(delegateRef, {
+        uid,
+        fullName,
+        email,
+        memberStateId: stateId,
+        status: 'Active',
+        votingAuthorised: false,
+        registrationCode: code,
+        registeredAt: serverTimestamp()
+      });
+    });
+    committed = true;
+    showMessage('success', 'Your MITHAQ ID has been created successfully. You can now sign in to the MITHAQ Portal.');
+    form.reset();
+    // Keep the newly created Auth account signed in; login page can detect the session.
+  } catch (error) {
+    console.error(error);
+    if (createdUser && !committed) {
+      try { await deleteUser(createdUser); }
+      catch (cleanupError) { console.error('Auth cleanup failed; admin may need to review this account:', cleanupError); }
+    }
+    showMessage('error', friendlyError(error));
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Create MITHAQ ID';
+  }
+});
+</script>
+</body></html>
