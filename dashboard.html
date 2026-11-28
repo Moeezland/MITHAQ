@@ -109,8 +109,9 @@ h1{font-size:29px;margin:8px 0 7px}
             <span class="pill gray">Coming soon</span>
           </div>
           <div class="action">
-            <div><strong>Electoral Portal</strong><p>Access voting when your member state has authorised you.</p></div>
-            <span class="pill gray" id="electoralAvailability">Coming soon</span>
+            <div><strong>Electoral Portal</strong><p id="electoralDescription">Access voting when your member state has authorised you.</p></div>
+            <a class="pill gray" id="electoralAvailability" href="#" aria-disabled="true" tabindex="-1"
+               style="text-decoration:none;cursor:not-allowed">Not authorised to vote</a>
           </div>
         </div>
       </section>
@@ -183,8 +184,30 @@ async function loadDashboard(user) {
     const canVote = delegate.votingAuthorised === true;
     $('votingStatus').textContent = canVote ? 'Authorised voting delegate' : 'Not currently authorised';
     $('votingStatus').style.color = canVote ? '#24613a' : '#647b8e';
-    $('electoralAvailability').textContent = canVote ? 'Voting authority confirmed' : 'Not authorised to vote';
-    $('electoralAvailability').className = canVote ? 'pill green' : 'pill gray';
+    const electoralButton = $('electoralAvailability');
+    if (canVote) {
+      electoralButton.textContent = 'Open Electoral Portal';
+      electoralButton.className = 'pill green';
+      electoralButton.href = 'https://mithaq.moeezland.com/elections/';
+      electoralButton.target = '_blank';
+      electoralButton.rel = 'noopener noreferrer';
+      electoralButton.removeAttribute('aria-disabled');
+      electoralButton.removeAttribute('tabindex');
+      electoralButton.style.cursor = 'pointer';
+      electoralButton.style.textDecoration = 'none';
+      $('electoralDescription').textContent = 'Your voting authority is confirmed. Open the OIM Electoral Portal.';
+    } else {
+      electoralButton.textContent = 'Not authorised to vote';
+      electoralButton.className = 'pill gray';
+      electoralButton.removeAttribute('target');
+      electoralButton.removeAttribute('rel');
+      electoralButton.href = '#';
+      electoralButton.setAttribute('aria-disabled', 'true');
+      electoralButton.setAttribute('tabindex', '-1');
+      electoralButton.style.cursor = 'not-allowed';
+      electoralButton.style.textDecoration = 'none';
+      $('electoralDescription').textContent = 'Access is available only to delegates authorised to vote.';
+    }
 
     $('accountStatus').textContent = 'ACTIVE';
     $('loading').hidden = true;
@@ -199,6 +222,13 @@ async function loadDashboard(user) {
     handling = false;
   }
 }
+
+
+$('electoralAvailability').addEventListener('click', (event) => {
+  if ($('electoralAvailability').getAttribute('aria-disabled') === 'true') {
+    event.preventDefault();
+  }
+});
 
 $('signOutButton').addEventListener('click', async () => {
   $('signOutButton').disabled = true;
