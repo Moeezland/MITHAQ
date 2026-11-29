@@ -16,12 +16,59 @@ import{getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut}from'https:
 import{getFirestore,collection,doc,getDoc,getDocs,query,where,runTransaction,serverTimestamp}from'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 const firebaseConfig={apiKey:'AIzaSyCfSYT2lSL_omL-BqhqwAWJn5nrWL81_UE',authDomain:'org-of-islamic-micronations.firebaseapp.com',projectId:'org-of-islamic-micronations',storageBucket:'org-of-islamic-micronations.firebasestorage.app',messagingSenderId:'829777100801',appId:'1:829777100801:web:1ef368e3c5f522811f4000'};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+// Exact administrator allowlist. Enforce the same restriction in Firestore Security Rules.
+const ALLOWED_ADMIN_UID = '1S6usYJ5zchOzuwKgWKKN9zdWDh2';
+const ALLOWED_ADMIN_EMAIL = 'abdulmoeez.ksa@gmail.com';
+function isAllowedAdmin(user) {
+  return !!user &&
+    user.uid === ALLOWED_ADMIN_UID &&
+    String(user.email || '').trim().toLowerCase() === ALLOWED_ADMIN_EMAIL;
+}
+
 function msg(type,text){$('message').className='notice '+type;$('message').textContent=text}function global(type,text){$('global').className='notice '+type;$('global').textContent=text}
 function randomPart(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const bytes=new Uint8Array(4);crypto.getRandomValues(bytes);return [...bytes].map(b=>alphabet[b%alphabet.length]).join('')}
 function makeCode(stateId){const prefix=stateId.replace(/[^a-z0-9]/gi,'').slice(0,3).toUpperCase().padEnd(3,'X');return `${prefix}-${randomPart()}-${randomPart()}`}
 function friendly(e){if(e.code==='permission-denied')return 'Permission denied. Check that your UID is authorised in Firestore Rules and that admin access to ReferenceCodes is enabled.';if(e.code==='auth/invalid-credential')return 'Incorrect administrator email or password.';return e.message||'Something went wrong.'}
-$('loginBtn').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('email').value.trim(),$('password').value);global('success','Signed in.')}catch(e){global('error',friendly(e))}};$('logoutBtn').onclick=()=>signOut(auth);
-onAuthStateChanged(auth,async user=>{ $('login').classList.toggle('hidden',!!user);$('admin').classList.toggle('hidden',!user);if(user){$('who').textContent=`Signed in: ${user.email||user.uid} | UID: ${user.uid}`;await loadStates();await loadCodes()} });
+$('loginBtn').onclick=async()=>{
+  $('loginBtn').disabled=true;
+  try {
+    const credential = await signInWithEmailAndPassword(auth,$('email').value.trim(),$('password').value);
+    if (!isAllowedAdmin(credential.user)) {
+      await signOut(auth);
+      global('error','Access denied. This account is not the authorised MITHAQ Reference Code Administrator.');
+      return;
+    }
+    global('success','Administrator account verified.');
+  } catch(e) {
+    global('error',friendly(e));
+  } finally {
+    $('loginBtn').disabled=false;
+  }
+};
+$('logoutBtn').onclick=()=>signOut(auth);
+
+onAuthStateChanged(auth,async user=>{
+  // Fail closed: hide admin controls until both identity checks pass.
+  $('admin').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  if (!user) return;
+
+  if (!isAllowedAdmin(user)) {
+    global('error','Access denied. Only the specifically authorised administrator account may use this page.');
+    try { await signOut(auth); } catch(e) { console.error('Could not sign out unauthorised account:',e); }
+    return;
+  }
+
+  $('login').classList.add('hidden');
+  $('admin').classList.remove('hidden');
+  $('who').textContent=`Authorised administrator: ${user.email} | UID: ${user.uid}`;
+  try {
+    await loadStates();
+    await loadCodes();
+  } catch(e) {
+    global('error',friendly(e));
+  }
+});
 async function loadStates(){const snap=await getDocs(collection(db,'MemberStates'));const select=$('stateSelect');select.innerHTML='<option value="">Choose a member state…</option>';const states=snap.docs.map(d=>({id:d.id,...d.data()})).filter(s=>s.membershipStatus==='Member'&&s.portalAccess===true).sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id));for(const s of states){const o=document.createElement('option');o.value=s.id;o.textContent=s.name||s.id;select.append(o)}if(!states.length)msg('error','No eligible full member states found. Check MemberStates records.');}
 async function selectedState(){const id=$('stateSelect').value;if(!id)throw new Error('Choose a member state first.');const snap=await getDocs(collection(db,'MemberStates'));const found=snap.docs.find(d=>d.id===id);if(!found)throw new Error('Member state no longer exists.');const s=found.data();if(s.membershipStatus!=='Member'||s.portalAccess!==true)throw new Error('This state is not eligible to receive codes.');return{id,...s}}
 async function createCodes(count){const state=await selectedState();const existing=await getDocs(query(collection(db,'ReferenceCodes'),where('memberStateId','==',state.id)));if(count===3&&existing.size>0)throw new Error(`This member state already has ${existing.size} code record(s). Use the replacement button if you need another code.`);const codes=[];for(let i=0;i<count;i++){let code,ref;for(let tries=0;tries<10;tries++){code=makeCode(state.id);ref=doc(db,'ReferenceCodes',code);const check=await getDoc(ref);if(!check.exists())break;if(tries===9)throw new Error('Could not generate a unique code. Try again.');}codes.push({code,ref})}
