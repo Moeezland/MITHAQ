@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOimAdmin() {
+      return request.auth != null
+        && request.auth.uid == '1S6usYJ5zchOzuwKgWKKN9zdWDh2';
+    }
+
+    // Admin-only access during initial setup.
+    match /MemberStates/{stateId} {
+      allow read, create, update, delete: if isOimAdmin();
+    }
+
+    // Keep all other collections closed until their rules are deliberately designed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

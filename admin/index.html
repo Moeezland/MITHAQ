@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MITHAQ | Member-State Admin</title>
+  <style>
+    :root{font-family:Arial,Helvetica,sans-serif;color:#18324b;background:#f3f7fb}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}.panel{width:min(100%,620px);background:#fff;border:1px solid #dce6ef;border-radius:12px;padding:28px;box-shadow:0 8px 28px #18324b0d}h1{font-size:24px;margin:0 0 6px}.sub{color:#62778b;margin:0 0 24px;line-height:1.5}.field{margin:16px 0}label{display:block;font-weight:700;font-size:14px;margin-bottom:7px}input{width:100%;padding:12px 13px;border:1px solid #cbd8e4;border-radius:7px;font-size:15px;color:#18324b}input:focus{outline:2px solid #a8c9e8;border-color:#477eae}button{border:0;border-radius:7px;background:#174f7d;color:white;padding:12px 17px;font-weight:700;font-size:15px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.secondary{background:#eaf1f7;color:#214866}.row{display:flex;gap:10px;flex-wrap:wrap}.hidden{display:none!important}.notice{padding:12px 14px;border-radius:7px;margin:16px 0;font-size:14px;line-height:1.5;white-space:pre-wrap}.info{background:#edf5fc;color:#244d70}.success{background:#edf8f0;color:#24613a}.error{background:#fff0ef;color:#922d26}.small{font-size:12px;color:#708397;line-height:1.5;margin-top:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}.tag{font-size:12px;color:#456985;background:#edf4fa;padding:6px 9px;border-radius:20px}
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <div class="top"><span class="tag">OIM ADMINISTRATION</span><span class="tag">MITHAQ</span></div>
+    <h1>Member-State Administration</h1>
+    <p class="sub">Sign in with your authorised administrator account to add OIM full member states to the MITHAQ registry.</p>
+
+    <section id="loginSection">
+      <div class="field"><label for="email">Administrator email</label><input id="email" type="email" autocomplete="username" placeholder="admin@example.com"></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password"></div>
+      <button id="loginButton">Sign in</button>
+    </section>
+
+    <section id="adminSection" class="hidden">
+      <div class="notice info" id="signedInAs"></div>
+      <div class="field"><label for="stateName">Full member-state name</label><input id="stateName" type="text" maxlength="150" placeholder="e.g. Democratic People's Republic of Imruland"></div>
+      <div class="field"><label for="documentId">Firestore document ID</label><input id="documentId" type="text" maxlength="80" placeholder="e.g. imruland" autocapitalize="none" spellcheck="false"></div>
+      <div class="row"><button id="createButton">Create member state</button><button id="logoutButton" class="secondary">Sign out</button></div>
+      <div id="result" aria-live="polite"></div>
+      <p class="small">This tool creates records only. It does not issue reference codes, create delegate accounts, or assign voting delegates. Those functions will be added separately.</p>
+    </section>
+    <div id="globalMessage" aria-live="polite"></div>
+    <p class="small">Access is enforced by Firestore Security Rules using the administrator's Firebase Authentication UID. Hiding this page or its buttons is not a security control.</p>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+    import { getFirestore, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCfSYT2lSL_omL-BqhqwAWJn5nrWL81_UE",
+      authDomain: "org-of-islamic-micronations.firebaseapp.com",
+      projectId: "org-of-islamic-micronations",
+      storageBucket: "org-of-islamic-micronations.firebasestorage.app",
+      messagingSenderId: "829777100801",
+      appId: "1:829777100801:web:1ef368e3c5f522811f4000"
+    };
+
+    // This page is restricted to this Firebase Authentication UID.
+    // Keep this value identical to the UID in firestore.rules.
+    const ADMIN_UID = "1S6usYJ5zchOzuwKgWKKN9zdWDh2";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const $ = (id) => document.getElementById(id);
+    const show = (el, type, message) => { el.className = `notice ${type}`; el.textContent = message; el.classList.remove('hidden'); };
+    const clear = (el) => { el.textContent = ''; el.className = ''; };
+
+    $('loginButton').addEventListener('click', async () => {
+      const email = $('email').value.trim();
+      const password = $('password').value;
+      if (!email || !password) return show($('globalMessage'), 'error', 'Enter your administrator email and password.');
+      $('loginButton').disabled = true;
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        clear($('globalMessage'));
+      } catch (error) {
+        show($('globalMessage'), 'error', friendlyError(error));
+      } finally { $('loginButton').disabled = false; }
+    });
+
+    $('logoutButton').addEventListener('click', () => signOut(auth));
+
+    onAuthStateChanged(auth, async (user) => {
+      // Fail closed: no account other than the exact administrator UID can
+      // see or use the administration interface.
+      if (user && user.uid !== ADMIN_UID) {
+        $('loginSection').classList.add('hidden');
+        $('adminSection').classList.add('hidden');
+        show($('globalMessage'), 'error',
+          `Access denied. This account is not authorised. Signed-in UID: ${user.uid}`);
+        try { await signOut(auth); } catch (error) {
+          console.error('Could not sign out unauthorised account:', error);
+        }
+        $('loginSection').classList.remove('hidden');
+        return;
+      }
+
+      $('loginSection').classList.toggle('hidden', !!user);
+      $('adminSection').classList.toggle('hidden', !user);
+      if (user) {
+        $('signedInAs').textContent = `Authorised administrator: ${user.email || user.uid}. UID: ${user.uid}`;
+        clear($('globalMessage'));
+      }
+    });
+
+    $('createButton').addEventListener('click', async () => {
+      const name = $('stateName').value.trim().replace(/\s+/g, ' ');
+      const id = $('documentId').value.trim().toLowerCase();
+      if (!name || !id) return show($('result'), 'error', 'Enter both the full member-state name and document ID.');
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return show($('result'), 'error', 'Document ID must use lowercase letters, numbers and single hyphens only (example: imruland).');
+      if (!auth.currentUser) return show($('result'), 'error', 'Please sign in again.');
+      $('createButton').disabled = true;
+      try {
+        const ref = doc(db, 'MemberStates', id);
+        await runTransaction(db, async (transaction) => {
+          const existing = await transaction.get(ref);
+          if (existing.exists()) throw new Error('A document with this ID already exists. Choose a different ID.');
+          transaction.set(ref, {
+            name,
+            membershipStatus: 'Member',
+            portalAccess: true,
+            maxDelegates: 3,
+            activeDelegates: 0,
+            votingDelegateUid: null,
+            createdAt: serverTimestamp()
+          });
+        });
+        show($('result'), 'success', `Created successfully: MemberStates/${id}`);
+        $('stateName').value = '';
+        $('documentId').value = '';
+      } catch (error) {
+        show($('result'), 'error', friendlyError(error));
+      } finally { $('createButton').disabled = false; }
+    });
+
+    function friendlyError(error) {
+      if (error.code === 'permission-denied') {
+        const uid = auth.currentUser?.uid || '(not signed in)';
+        return `Firestore denied this operation. Current signed-in UID: ${uid}. Required admin UID: ${ADMIN_UID}. Confirm that the published Firestore Rules are in the same Firebase project (org-of-islamic-micronations) and that both UIDs match exactly.`;
+      }
+      if (error.code === 'auth/invalid-credential') return 'Incorrect email or password.';
+      return error.message || 'Something went wrong. Please try again.';
+    }
+  </script>
+</body>
+</html>
