@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MITHAQ Electoral | Results</title>
+<link rel="stylesheet" href="elections.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../mithaqlogo.png" alt="MITHAQ"><span>MITHAQ ELECTORAL</span></a>
+  <div class="topright"><span class="identity" id="delegateIdentity"></span><button id="signOut" class="secondary" type="button" hidden>Sign out</button></div>
+</header>
+<main>
+  <a class="back-link" href="index.html">← Back to voting dashboard</a>
+  <section id="loadingPanel" class="card">
+    <p id="sessionMessage">Restoring your MITHAQ delegate session…</p>
+  </section>
+  <section id="resultsPanel" hidden>
+    <div class="eyebrow">MITHAQ Electoral · Official results</div>
+    <h1 id="ballotTitle">Election results</h1>
+    <p class="sub" id="ballotMeta"></p>
+    <div id="resultsNotice" class="notice" role="status" aria-live="polite"></div>
+    <section class="card">
+      <div class="section-head"><h2>Vote distribution</h2><span class="pill closed" id="statusPill">Closed</span></div>
+      <div class="chart-layout">
+        <div class="pie-wrap"><div id="pieChart" class="pie-chart" role="img" aria-label="Pie chart showing vote distribution"></div><div id="pieTotal" class="pie-total"></div></div>
+        <div id="legend" class="legend"></div>
+      </div>
+      <p class="help">Percentages are calculated from recorded ballots. The chart is illustrative; the table below gives exact counts.</p>
+    </section>
+    <section class="card" style="margin-top:20px">
+      <h2>Final tally</h2>
+      <div class="table-wrap"><table class="results-table"><thead><tr><th>Option</th><th>Votes</th><th>Share</th></tr></thead><tbody id="tallyBody"></tbody></table></div>
+      <div class="total-row" id="totalRow"></div>
+    </section>
+    <section class="card" style="margin-top:20px">
+      <h2>Ballot information</h2>
+      <div class="meta-grid" id="ballotInfo"></div>
+    </section>
+  </section>
+  <div class="footer">MITHAQ Electoral · Organization of Islamic Micronations</div>
+</main>
+<script type="module" src="results.js"></script>
+</body></html>

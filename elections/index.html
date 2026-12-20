@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MITHAQ Electoral | Delegate Portal</title>
+<link rel="stylesheet" href="elections.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><img src="../mithaqlogo.png" alt="MITHAQ"><span>MITHAQ ELECTORAL</span></a>
+  <div class="topright"><span class="identity" id="delegateIdentity"></span><button id="signOut" class="secondary" type="button" hidden>Sign out</button></div>
+</header>
+<main>
+  <section id="loginPanel" class="login-wrap">
+    <div class="card login-card">
+      <div class="eyebrow">Organization of Islamic Micronations</div>
+      <h1>Delegate Voting Portal</h1>
+      <p class="sub">Sign in using your MITHAQ ID. Only active delegates authorised to vote may enter.</p>
+      <form id="loginForm">
+        <div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+        <button id="loginButton" type="submit" style="width:100%">Sign in</button>
+      </form>
+      <div id="loginNotice" class="notice" role="status" aria-live="polite"></div>
+      <p class="help">Voting access is linked to your MITHAQ delegate profile and member state.</p>
+    </div>
+  </section>
+
+  <section id="portalPanel" hidden>
+    <div class="eyebrow">MITHAQ Electoral</div>
+    <h1>Voting dashboard</h1>
+    <p class="sub" id="delegateMeta">Your authorised voting session.</p>
+    <div id="portalNotice" class="notice" role="status" aria-live="polite"></div>
+    <section class="card">
+      <div class="section-head"><h2>Open ballots</h2><span class="pill open">Voting open</span></div>
+      <div id="openBallots"><div class="empty">Loading ballots…</div></div>
+    </section>
+    <section class="card" style="margin-top:20px">
+      <div class="section-head"><h2>Closed ballots & results</h2></div>
+      <div id="closedBallots"><div class="empty">Loading results…</div></div>
+    </section>
+    <section id="inlineResultsPanel" class="card inline-results" hidden>
+      <div class="section-head">
+        <h2 id="inlineResultsTitle">Election results</h2>
+        <button id="closeInlineResults" class="secondary" type="button">Back to ballots</button>
+      </div>
+      <p id="inlineResultsMeta" class="sub"></p>
+      <div id="inlineResultsNotice" class="notice" role="status" aria-live="polite"></div>
+      <h3>Vote distribution</h3>
+      <div class="chart-layout">
+        <div class="pie-wrap"><div id="inlinePieChart" class="pie-chart" role="img" aria-label="Pie chart showing vote distribution"></div><div id="inlinePieTotal" class="pie-total"></div></div>
+        <div id="inlineLegend" class="legend"></div>
+      </div>
+      <h3>Final tally</h3>
+      <div class="table-wrap"><table class="results-table"><thead><tr><th>Option</th><th>Votes</th><th>Share</th></tr></thead><tbody id="inlineTallyBody"></tbody></table></div>
+      <div class="total-row" id="inlineTotalRow"></div>
+      <h3>Ballot information</h3>
+      <div class="meta-grid" id="inlineBallotInfo"></div>
+    </section>
+  </section>
+  <div class="footer">MITHAQ Electoral · Organization of Islamic Micronations</div>
+</main>
+<script type="module" src="elections.js"></script>
+</body></html>
